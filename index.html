@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
-<head><meta name="google-adsense-account" content="ca-pub-2281424292006264">
+<head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Platformer — Mobile Touch Ready</title>
+<title>Platformer — 25 Levels</title>
 <style>
-  :root{--bg:#071228;--fg:#e7f0ff;--accent:#4fa3ff}
+  :root{--bg:#071229;--fg:#e7f0ff;--accent:#4fa3ff}
   html,body{height:100%;margin:0;font-family:system-ui,Arial;background:linear-gradient(#071228,#081629);color:var(--fg)}
   #wrap{display:flex;justify-content:center;padding:12px}
   canvas{background:#081427;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.6);max-width:100%;height:auto}
@@ -18,8 +18,10 @@
   .dpad{display:flex;gap:8px;align-items:center}
   .touch-btn{width:72px;height:72px;border-radius:12px;background:rgba(255,255,255,.04);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:26px;user-select:none;touch-action:none}
   .jump-btn{width:96px;height:96px;border-radius:16px;background:linear-gradient(180deg,#3b82f6,#1e40af);color:white;display:flex;align-items:center;justify-content:center;font-weight:900;user-select:none;touch-action:none}
+  .center-msg{position:fixed;left:50%;top:10%;transform:translateX(-50%);z-index:70;background:rgba(0,0,0,.45);padding:12px 18px;border-radius:10px;border:1px solid rgba(255,255,255,.06)}
   .legend{font-size:13px;color:#9fb7d9;margin-top:6px}
   @media (max-width:780px){ .touch-wrap {display:flex} .top-right{display:none} }
+  small{opacity:.8;color:#9fb7d9}
 </style>
 </head>
 <body>
@@ -30,7 +32,8 @@
   <div class="hud">
     <div class="line">Score: <span id="score">0</span></div>
     <div class="line">Lives: <span id="lives">3</span></div>
-    <div class="legend">Arrows/WASD or use on-screen buttons (mobile)</div>
+    <div class="line">Level: <span id="level">1</span></div>
+    <div class="legend">Arrows/WASD or on-screen buttons (mobile). <small>Press P to pause, R to restart.</small></div>
   </div>
 
   <div class="top-right">
@@ -38,7 +41,6 @@
     <button id="restartBtn" class="btn">Restart</button>
   </div>
 
-  <!-- On-screen touch controls (shown on small screens) -->
   <div class="touch-wrap" id="touchWrap" aria-hidden="true">
     <div class="dpad">
       <div id="leftBtn" class="touch-btn" title="Left">◀</div>
@@ -48,143 +50,360 @@
     <div id="jumpBtn" class="jump-btn" title="Jump">JUMP</div>
   </div>
 
-<script>
-/* --------- Basic platformer with mobile touch controls --------- */
+  <div id="centerMsg" class="center-msg" style="display:none"></div>
 
-/* CONFIG */
+<script>
+/* Platformer — 25 levels single file
+   Features: movement, double jump, coins, enemies, keys/doors, 25 levels,
+   keyboard + touch controls, pause/restart, camera follow.
+*/
+
+/* ---------- CONFIG ---------- */
 const CONFIG = {
   tileSize: 48,
-  gravity: 1400,
+  gravity: 1500,
+  maxFall: 1200,
   moveSpeed: 260,
+  accel: 4200,
   jumpSpeed: 640,
+  dblJumpAllowed: true,
   canvasW: 960,
   canvasH: 540,
   startLives: 3,
-  coinValue: 10
+  coinValue: 10,
+  cameraLerp: 0.12,
+  enemySpeed: 90
 };
 
-/* Simple level (small) */
-const LEVEL = [
-  "................................................",
-  "................................................",
-  "................................................",
-  "................................................",
-  ".....C......C......C..................C........",
-  "...........#######..................###........",
-  "..P...........................................G",
-  "###############.....###########################",
-  "################################################"
+/* ---------- 25 LEVELS ----------
+Use characters:
+. empty
+# block
+P player start
+C coin
+E enemy
+G goal
+K key
+D door (locked)
+(Each string is a row; all rows same length)
+*/
+const LEVELS = [
+`........................................
+........................................
+........................................
+...............C.......C................
+....P.............................G.....
+...........#####....................####
+........................................
+########################################`,
+`........................................
+........................................
+....C...........................C.......
+.........#####................##........
+.P...................E...........G......
+#######...............#####.............
+........................................
+########################################`,
+`........................................
+...C......C.............................
+.............#######....................
+.P....E...........................G.....
+#######...........................######
+........................................
+........................................
+########################################`,
+`........................................
+...........C............................
+......#####.............................
+.P..............E.....##.........G......
+###########.........###...........######
+........................................
+........................................
+########################################`,
+`........................................
+.....C..................................
+..#######......#######..................
+.P.............#.....#.......E.....G....
+###############.....####################
+........................................
+........................................
+########################################`,
+`........................................
+................................C.......
+...........#######......................
+.P.................E..............G.....
+#############################...........
+........................................
+........................................
+########################################`,
+`........................................
+..C.....................................
+......######..............#######.......
+.P........E.....................G.......
+...#########..................#########
+........................................
+........................................
+########################################`,
+`........................................
+........C...........C...................
+..........#######.......................
+.P..........#...#...............E...G...
+###########.#...#.......................
+........................................
+........................................
+########################################`,
+`........................................
+....C.................C.................
+.............#####......................
+.P......E...........................G...
+####################.............#######
+........................................
+........................................
+########################################`,
+`........................................
+........C....................C..........
+.............#####......................
+.P...................E............G....
+#########..................#############
+........................................
+........................................
+########################################`,
+`........................................
+..........C..............C..............
+.....#####.....................E........
+.P..............................G.......
+###########..................###########
+........................................
+........................................
+########################################`,
+`........................................
+.............C..........................
+...........#####..................E.....
+.P..............................G.......
+################..######################
+........................................
+........................................
+########################################`,
+`........................................
+.C..C....C..............................
+..............#######...................
+.P......E.......................G.......
+###########...................##########
+........................................
+........................................
+########################################`,
+`........................................
+...........C.............C..............
+.....#####.......................E......
+.P......................K......G.......
+###########.....D.....##############....
+........................................
+........................................
+########################################`,
+`........................................
+........C........C......................
+.........#######..................E.....
+.P...............................G......
+##########..................############
+........................................
+........................................
+########################################`,
+`........................................
+.....C..............C...................
+....#######....#######..............E...
+.P..............................G.......
+#########...................############
+........................................
+........................................
+########################################`,
+`........................................
+....................C...................
+.....#######............................
+.P....E.............K......C.......G....
+###########.....D....##########.........
+........................................
+........................................
+########################################`,
+`........................................
+..............C...................C.....
+..........#########....................
+.P.........#.......#.......E......G....
+###########.......#####################
+........................................
+........................................
+########################################`,
+`........................................
+...C....C....C..........................
+..............#####.....................
+.P........E......................G......
+##############..................########
+........................................
+........................................
+########################################`,
+`........................................
+..............C..................C.....
+....######..............######..........
+.P........E....................G.......
+##########..................###########
+........................................
+........................................
+########################################`,
+`........................................
+....C........C...C......................
+.............#######....................
+.P...............E...............G......
+##############...................#######
+........................................
+........................................
+########################################`,
+`........................................
+......C.............C...................
+...........#####...................E....
+.P..............................K...G...
+###########.....D.....##################
+........................................
+........................................
+########################################`,
+`........................................
+....C.......C...........................
+...........#######......................
+.P.......E.................C......G.....
+###########...................##########
+........................................
+........................................
+########################################`,
+`........................................
+........C........C........C.............
+.....#######....#######.................
+.P............................E...G.....
+##############...##############.........
+........................................
+........................................
+########################################`,
+`........................................
+..............C...................C.....
+....#######............#######..........
+.P......E...........K...........G.......
+###########.....D.....##############....
+........................................
+........................................
+########################################`,
+`........................................
+....C.......C........C..................
+...............#####....................
+.P.......E......................C...G...
+#############...................########
+........................................
+........................................
+########################################`
 ];
 
-/* ---- util ---- */
-const now = () => performance.now()/1000;
-const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+/* ---------- Utilities ---------- */
+function now(){ return performance.now()/1000; }
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
 
-/* ---- canvas ---- */
+/* ---------- Canvas & State ---------- */
 const canvas = document.getElementById('screen');
 const ctx = canvas.getContext('2d');
-canvas.width = CONFIG.canvasW; canvas.height = CONFIG.canvasH;
+canvas.width = CONFIG.canvasW;
+canvas.height = CONFIG.canvasH;
 
-/* ---- UI refs ---- */
 const scoreEl = document.getElementById('score');
 const livesEl = document.getElementById('lives');
+const levelEl = document.getElementById('level');
+const centerMsg = document.getElementById('centerMsg');
+
 const pauseBtn = document.getElementById('pauseBtn');
 const restartBtn = document.getElementById('restartBtn');
 
-/* ---- touch state ---- */
-let touchState = { left:false, right:false, jump:false };
+const touchWrap = document.getElementById('touchWrap');
 const leftBtn = document.getElementById('leftBtn');
 const rightBtn = document.getElementById('rightBtn');
 const jumpBtn = document.getElementById('jumpBtn');
-const touchWrap = document.getElementById('touchWrap');
 
-/* Pointer/touch helper to support mouse & touch */
-function bindPress(el, onDown, onUp){
+let keysDown = {};
+let touchState = {left:false, right:false, jump:false};
+
+let currentLevel = 0;
+let tiles = [];
+let player = null;
+let coins = [];
+let enemies = [];
+let goal = null;
+let keyObj = null;
+let doorObj = null;
+
+let camera = {x:0,y:0};
+let lastTime = now();
+let game = {score:0, lives: CONFIG.startLives, paused:false, playing:true};
+
+/* ---------- Input ---------- */
+window.addEventListener('keydown', e => { keysDown[e.key] = true; if(e.key === 'p' || e.key === 'P') togglePause(); if(e.key === 'r' || e.key === 'R') restartGame(); if(e.key === ' ' || e.key === 'k' || e.key === 'K') keysDown['_jump']=true; });
+window.addEventListener('keyup', e => { delete keysDown[e.key]; if(e.key === ' ' || e.key === 'k' || e.key === 'K') keysDown['_jump']=false; });
+
+function bindPress(el, down, up){
   if(!el) return;
-  // pointer events for modern browsers
-  el.addEventListener('pointerdown', e => { e.preventDefault(); onDown(); }, {passive:false});
-  document.addEventListener('pointerup', e => { onUp(); }, {passive:true});
-  // fallback for touch-only older devices
-  el.addEventListener('touchstart', e => { e.preventDefault(); onDown(); }, {passive:false});
-  document.addEventListener('touchend', e => { onUp(); }, {passive:true});
-  // allow click for desktops
-  el.addEventListener('mousedown', e => { e.preventDefault(); onDown(); });
-  document.addEventListener('mouseup', e => { onUp(); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); down(); }, {passive:false});
+  document.addEventListener('pointerup', e => { up(); }, {passive:true});
+  el.addEventListener('touchstart', e => { e.preventDefault(); down(); }, {passive:false});
+  document.addEventListener('touchend', e => { up(); }, {passive:true});
+  el.addEventListener('mousedown', e => { e.preventDefault(); down(); });
+  document.addEventListener('mouseup', e => { up(); });
 }
+bindPress(leftBtn, ()=> touchState.left=true, ()=> touchState.left=false);
+bindPress(rightBtn, ()=> touchState.right=true, ()=> touchState.right=false);
+bindPress(jumpBtn, ()=> touchState.jump=true, ()=> touchState.jump=false);
 
-/* attach */
-bindPress(leftBtn,  ()=> touchState.left = true,  ()=> touchState.left = false);
-bindPress(rightBtn, ()=> touchState.right = true, ()=> touchState.right = false);
-bindPress(jumpBtn,  ()=> touchState.jump = true,  ()=> touchState.jump = false);
-
-/* ---- keyboard ---- */
-let keys = {};
-window.addEventListener('keydown', e => { keys[e.key] = true; if(e.key==='p' || e.key==='P') togglePause(); if(e.key==='r' || e.key==='R') restart(); });
-window.addEventListener('keyup', e => { keys[e.key] = false; });
-
-/* ---- level build ---- */
-let tiles = LEVEL.map(r => r.split(''));
-const rows = tiles.length, cols = tiles[0].length;
-let coins = [], goal = null, player = null;
-
-function build(){
-  coins = [];
-  for(let y=0;y<rows;y++){
-    for(let x=0;x<cols;x++){
+/* ---------- Level loader ---------- */
+function loadLevel(i){
+  currentLevel = clamp(i, 0, LEVELS.length-1);
+  const raw = LEVELS[currentLevel].split('\n');
+  tiles = raw.map(r => r.split(''));
+  coins = []; enemies = []; goal = null; keyObj = null; doorObj = null;
+  player = null;
+  for(let y=0;y<tiles.length;y++){
+    for(let x=0;x<tiles[y].length;x++){
       const ch = tiles[y][x];
       const px = x*CONFIG.tileSize, py = y*CONFIG.tileSize;
-      if(ch === 'P'){
-        player = { x: px + 6, y: py + 6, w:34, h:44, vx:0, vy:0, onGround:false, canDouble:true, lives: CONFIG.startLives };
-        tiles[y][x] = '.';
-      }
-      if(ch === 'C'){
-        coins.push({x: px + CONFIG.tileSize/4, y: py + CONFIG.tileSize/4, w: CONFIG.tileSize/2, h: CONFIG.tileSize/2, taken:false});
-        tiles[y][x] = '.';
-      }
-      if(ch === 'G'){
-        goal = {x:px, y:py, w:CONFIG.tileSize, h:CONFIG.tileSize};
-        tiles[y][x] = '.';
-      }
+      if(ch==='P'){ player = {x:px + 6, y:py + 6, w:34, h:44, vx:0, vy:0, onGround:false, canDouble:CONFIG.dblJumpAllowed, invul:0, hasKey:false}; tiles[y][x]='.'; }
+      if(ch==='C'){ coins.push({x:px + CONFIG.tileSize/4, y:py + CONFIG.tileSize/4, w:CONFIG.tileSize/2, h:CONFIG.tileSize/2, taken:false}); tiles[y][x]='.'; }
+      if(ch==='E'){ enemies.push({x:px + 4, y:py + 6, w:36, h:36, vx:CONFIG.enemySpeed, vy:0, dir:1, alive:true}); tiles[y][x]='.'; }
+      if(ch==='G'){ goal = {x:px, y:py, w:CONFIG.tileSize, h:CONFIG.tileSize}; tiles[y][x]='.'; }
+      if(ch==='K'){ keyObj = {x:px+8,y:py+8,w:CONFIG.tileSize-16,h:CONFIG.tileSize-16, taken:false}; tiles[y][x]='.'; }
+      if(ch==='D'){ doorObj = {x:px,y:py,w:CONFIG.tileSize,h:CONFIG.tileSize, locked:true}; tiles[y][x]='.'; }
     }
   }
-  if(!player) player = {x:80,y:80,w:34,h:44,vx:0,vy:0,onGround:false,canDouble:true,lives:CONFIG.startLives};
+  if(!player) player = {x:80,y:80,w:34,h:44,vx:0,vy:0,onGround:false,canDouble:CONFIG.dblJumpAllowed,invul:0,hasKey:false};
+  camera.x = camera.y = 0;
+  updateHUD();
+  showTemp("Level "+(currentLevel+1));
 }
 
-build();
-
-/* ---- game state ---- */
-let score = 0;
-let paused = false;
-let lastTime = now();
-let camera = {x:0,y:0};
-
-/* ---- collision helpers ---- */
-function rectOverlap(a,b){
-  return !(a.x + a.w <= b.x || a.x >= b.x + b.w || a.y + a.h <= b.y || a.y >= b.y + b.h);
-}
+/* ---------- collision util ---------- */
+function overlap(a,b){ return !(a.x + a.w <= b.x || a.x >= b.x + b.w || a.y + a.h <= b.y || a.y >= b.y + b.h); }
 function tileAt(px,py){
-  const tx = Math.floor(px / CONFIG.tileSize), ty = Math.floor(py / CONFIG.tileSize);
-  if(ty < 0 || tx < 0 || ty >= rows || tx >= cols) return '#';
+  const tx = Math.floor(px/CONFIG.tileSize), ty = Math.floor(py/CONFIG.tileSize);
+  if(ty<0 || tx<0 || ty>=tiles.length || tx>=tiles[0].length) return '#';
   return tiles[ty][tx];
 }
-function isSolid(px,py){
-  const tx = Math.floor(px / CONFIG.tileSize), ty = Math.floor(py / CONFIG.tileSize);
-  if(ty < 0 || tx < 0 || ty >= rows || tx >= cols) return true;
+function isSolidAt(px,py){
+  const tx = Math.floor(px/CONFIG.tileSize), ty = Math.floor(py/CONFIG.tileSize);
+  if(ty<0 || tx<0 || ty>=tiles.length || tx>=tiles[0].length) return true;
   return tiles[ty][tx] === '#';
 }
 
-/* ---- physics move (simple AABB) ---- */
+/* ---------- movement and collision ---------- */
 function moveEntity(e, dt){
   // horizontal
   e.x += e.vx * dt;
   if(e.vx !== 0){
     const dir = e.vx > 0 ? 1 : -1;
-    const probeX = dir > 0 ? e.x + e.w : e.x;
+    const probeX = dir>0 ? e.x + e.w : e.x;
     for(let y = Math.floor(e.y/CONFIG.tileSize); y <= Math.floor((e.y+e.h-1)/CONFIG.tileSize); y++){
-      const tx = Math.floor(probeX / CONFIG.tileSize);
-      if(y < 0 || tx < 0 || y >= rows || tx >= cols) continue;
+      const tx = Math.floor(probeX/CONFIG.tileSize);
+      if(y<0||tx<0||y>=tiles.length||tx>=tiles[0].length) continue;
       if(tiles[y][tx] === '#'){
-        if(dir > 0) e.x = tx*CONFIG.tileSize - e.w - 0.01;
+        if(dir>0) e.x = tx*CONFIG.tileSize - e.w - 0.01;
         else e.x = (tx+1)*CONFIG.tileSize + 0.01;
         e.vx = 0;
       }
@@ -194,15 +413,15 @@ function moveEntity(e, dt){
   e.y += e.vy * dt;
   if(e.vy !== 0){
     const dirY = e.vy > 0 ? 1 : -1;
-    const probeY = dirY > 0 ? e.y + e.h : e.y;
+    const probeY = dirY>0 ? e.y + e.h : e.y;
     for(let x = Math.floor(e.x/CONFIG.tileSize); x <= Math.floor((e.x+e.w-1)/CONFIG.tileSize); x++){
-      const ty = Math.floor(probeY / CONFIG.tileSize);
-      if(ty < 0 || x < 0 || ty >= rows || x >= cols) continue;
+      const ty = Math.floor(probeY/CONFIG.tileSize);
+      if(ty<0||x<0||ty>=tiles.length||x>=tiles[0].length) continue;
       if(tiles[ty][x] === '#'){
-        if(dirY > 0){
+        if(dirY>0){
           e.y = ty*CONFIG.tileSize - e.h - 0.01;
           e.vy = 0;
-          e.onGround = true;
+          if(e === player) player.onGround = true;
         } else {
           e.y = (ty+1)*CONFIG.tileSize + 0.01;
           e.vy = 0;
@@ -212,96 +431,143 @@ function moveEntity(e, dt){
   }
 }
 
-/* ---- input & update ---- */
+/* ---------- gameplay ---------- */
 function attemptJump(){
   if(player.onGround){
-    player.vy = -CONFIG.jumpSpeed;
-    player.onGround = false;
-    player.canDouble = true;
+    player.vy = -CONFIG.jumpSpeed; player.onGround = false; player.canDouble = CONFIG.dblJumpAllowed;
   } else if(player.canDouble){
-    player.vy = -CONFIG.jumpSpeed * 0.9;
-    player.canDouble = false;
+    player.vy = -CONFIG.jumpSpeed * 0.92; player.canDouble = false;
   }
 }
 
 function update(dt){
-  if(paused) return;
+  if(!game.playing || game.paused) return;
 
-  // read input (keyboard and touch)
+  // input horizontal
   let desired = 0;
-  if(keys['ArrowLeft'] || keys['a'] || keys['A'] || touchState.left) desired -= 1;
-  if(keys['ArrowRight'] || keys['d'] || keys['D'] || touchState.right) desired += 1;
-
+  if(keysDown['ArrowLeft'] || keysDown['a'] || keysDown['A'] || touchState.left) desired -= 1;
+  if(keysDown['ArrowRight'] || keysDown['d'] || keysDown['D'] || touchState.right) desired += 1;
   const targetVx = desired * CONFIG.moveSpeed;
   const dv = targetVx - player.vx;
-  const accel = 4200 * dt;
-  player.vx += clamp(dv, -accel, accel);
+  const maxAcc = CONFIG.accel * dt;
+  player.vx += clamp(dv, -maxAcc, maxAcc);
+  if(desired === 0 && player.onGround){ player.vx *= 0.84; if(Math.abs(player.vx) < 6) player.vx = 0; }
 
-  if(desired === 0 && player.onGround) player.vx *= 0.8;
+  // facing
+  if(desired !== 0) player.facing = desired>0?1:-1;
+
   // gravity
   player.vy += CONFIG.gravity * dt;
-  player.vy = clamp(player.vy, -1200, 1200);
+  player.vy = clamp(player.vy, -CONFIG.maxFall, CONFIG.maxFall);
 
-  // jump controls (only on press)
-  const jumpPressed = keys[' '] || keys['k'] || keys['K'] || touchState.jump;
-  if(jumpPressed && !keys['_jumpHandled']){
-    keys['_jumpHandled'] = true;
+  // jump handling (keyboard and touch)
+  const jumpPressed = (keysDown[' '] || keysDown['k'] || keysDown['K'] || touchState.jump || keysDown['_jump']);
+  if(jumpPressed && !keysDown['_jumpHandled']){
+    keysDown['_jumpHandled'] = true;
     attemptJump();
   }
-  if(!(keys[' '] || keys['k'] || keys['K'] || touchState.jump)) keys['_jumpHandled'] = false;
+  if(!(keysDown[' '] || keysDown['k'] || keysDown['K'] || touchState.jump || keysDown['_jump'])) keysDown['_jumpHandled'] = false;
 
-  // reset onGround then move
+  // move
   player.onGround = false;
   moveEntity(player, dt);
 
+  // invul
+  if(player.invul > 0) player.invul = Math.max(0, player.invul - dt);
+
   // coins
   for(const c of coins){
-    if(!c.taken && rectOverlap(player, c)){
-      c.taken = true; score += CONFIG.coinValue;
-      scoreEl.innerText = score;
+    if(!c.taken && overlap(player, c)){ c.taken = true; game.score += CONFIG.coinValue; updateHUD(); }
+  }
+
+  // key
+  if(keyObj && !keyObj.taken && overlap(player, keyObj)){ keyObj.taken = true; player.hasKey = true; showTemp("Key collected"); updateHUD(); }
+
+  // door
+  if(doorObj && overlap(player, doorObj)){
+    if(doorObj.locked){
+      if(player.hasKey){ doorObj.locked = false; player.hasKey = false; showTemp("Door unlocked"); }
+      else { // push back
+        if(player.x + player.w/2 > doorObj.x + doorObj.w/2) player.x = doorObj.x + doorObj.w + 0.5; else player.x = doorObj.x - player.w - 0.5;
+      }
+    }
+  }
+
+  // enemies update
+  for(const e of enemies){
+    if(!e.alive) continue;
+    e.vy += CONFIG.gravity * dt;
+    if(e.vy > CONFIG.maxFall) e.vy = CONFIG.maxFall;
+    // simple horizontal patrol: try move; flip on block
+    e.x += e.vx * dt;
+    // check forward tile
+    let flip = false;
+    for(let ty = Math.floor(e.y/CONFIG.tileSize); ty <= Math.floor((e.y+e.h-1)/CONFIG.tileSize); ty++){
+      const tx = Math.floor((e.x + (e.vx>0? e.w : 0))/CONFIG.tileSize);
+      if(ty<0||tx<0||ty>=tiles.length||tx>=tiles[0].length) continue;
+      if(tiles[ty][tx] === '#'){ flip = true; break; }
+    }
+    if(flip){ e.vx *= -1; e.x += e.vx * dt; }
+    // vertical collision
+    moveEntity(e, dt);
+
+    // interactions with player
+    if(overlap(player, e) && e.alive){
+      const playerBottom = player.y + player.h;
+      if(player.vy > 180 && (playerBottom - e.y) < 28){ // stomp
+        e.alive = false; player.vy = -CONFIG.jumpSpeed*0.5; game.score += 25; updateHUD();
+      } else {
+        // hurt player
+        if(player.invul <= 0){
+          player.invul = 1.2; game.lives--; updateHUD();
+          if(game.lives <= 0){ game.playing = false; showMessage("Game Over — Restart to play"); }
+          else { respawnPlayer(); }
+        }
+      }
     }
   }
 
   // goal
-  if(goal && rectOverlap(player, goal)){
-    // simple win: restart level
-    showTemp("Level Complete!");
-    setTimeout(() => resetLevel(), 800);
+  if(goal && overlap(player, goal)){
+    currentLevel++;
+    if(currentLevel >= LEVELS.length){ showMessage("You beat all levels! Congratulations 🎉"); game.playing = false; }
+    else { showMessage("Level Complete!"); setTimeout(()=> loadLevel(currentLevel), 750); }
   }
 
   // camera follow
   const targetX = player.x + player.w/2 - canvas.width/2;
   const targetY = player.y + player.h/2 - canvas.height/2;
-  camera.x += (targetX - camera.x) * 0.12;
-  camera.y += (targetY - camera.y) * 0.12;
-  // clamp
-  camera.x = clamp(camera.x, 0, Math.max(0, cols*CONFIG.tileSize - canvas.width));
-  camera.y = clamp(camera.y, 0, Math.max(0, rows*CONFIG.tileSize - canvas.height));
+  camera.x += (targetX - camera.x) * CONFIG.cameraLerp;
+  camera.y += (targetY - camera.y) * CONFIG.cameraLerp;
+  camera.x = clamp(camera.x, 0, Math.max(0, tiles[0].length*CONFIG.tileSize - canvas.width));
+  camera.y = clamp(camera.y, 0, Math.max(0, tiles.length*CONFIG.tileSize - canvas.height));
 }
 
-/* ---- draw ---- */
+/* ---------- drawing ---------- */
 function draw(){
-  ctx.clearRect(0,0,canvas.width, canvas.height);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
   // background
-  ctx.fillStyle = "#071228";
+  ctx.fillStyle = '#071228';
   ctx.fillRect(0,0,canvas.width,canvas.height);
 
-  // tiles
+  // draw tiles in view
   const startCol = Math.floor(camera.x / CONFIG.tileSize);
   const endCol = Math.ceil((camera.x + canvas.width) / CONFIG.tileSize);
   const startRow = Math.floor(camera.y / CONFIG.tileSize);
   const endRow = Math.ceil((camera.y + canvas.height) / CONFIG.tileSize);
 
   for(let y = startRow; y < endRow; y++){
-    if(y < 0 || y >= rows) continue;
+    if(y<0||y>=tiles.length) continue;
     for(let x = startCol; x < endCol; x++){
-      if(x < 0 || x >= cols) continue;
+      if(x<0||x>=tiles[0].length) continue;
       const ch = tiles[y][x];
       const sx = x*CONFIG.tileSize - camera.x;
       const sy = y*CONFIG.tileSize - camera.y;
       if(ch === '#'){
         ctx.fillStyle = '#15314a';
-        roundRect(ctx, sx, sy, CONFIG.tileSize, CONFIG.tileSize, 6, true, false);
+        roundRect(ctx, sx+1, sy+1, CONFIG.tileSize-2, CONFIG.tileSize-2, 6, true, false);
+        ctx.fillStyle = '#254a6f';
+        ctx.fillRect(sx+2, sy+2, CONFIG.tileSize-4, 6);
       }
     }
   }
@@ -315,6 +581,21 @@ function draw(){
     ctx.fillStyle = '#ffdf5a'; ctx.fill(); ctx.strokeStyle = '#f0b63a'; ctx.stroke();
   }
 
+  // key
+  if(keyObj && !keyObj.taken){
+    const sx = keyObj.x - camera.x, sy = keyObj.y - camera.y;
+    ctx.fillStyle = '#f7d86a'; ctx.fillRect(sx+6,sy+10,keyObj.w-12,keyObj.h-18);
+    ctx.fillRect(sx+keyObj.w/2-6,sy+2,12,8);
+  }
+
+  // door
+  if(doorObj){
+    const sx = doorObj.x - camera.x, sy = doorObj.y - camera.y;
+    ctx.fillStyle = doorObj.locked ? '#8a6f3a' : '#6fa36f';
+    roundRect(ctx,sx+1,sy+1,doorObj.w-2,doorObj.h-2,4,true,false);
+    if(doorObj.locked){ ctx.fillStyle='#40331f'; ctx.fillRect(sx + doorObj.w/2 - 8, sy + doorObj.h/3, 16, 16); }
+  }
+
   // goal
   if(goal){
     const sx = goal.x - camera.x, sy = goal.y - camera.y;
@@ -322,15 +603,49 @@ function draw(){
     ctx.fillStyle = '#072d1a'; ctx.fillText('GO', sx + goal.w/2 - 8, sy + goal.h/2 + 6);
   }
 
-  // player
-  const px = player.x - camera.x, py = player.y - camera.y;
-  ctx.fillStyle = '#4fa3ff';
-  roundRect(ctx, px, py, player.w, player.h, 8, true, false);
+  // enemies
+  for(const e of enemies){
+    if(!e.alive) continue;
+    const sx = e.x - camera.x, sy = e.y - camera.y;
+    ctx.fillStyle = '#ff6a6a'; roundRect(ctx,sx,sy,e.w,e.h,8,true,false);
+    ctx.fillStyle = '#111'; ctx.fillRect(sx+8,sy+10,6,6); ctx.fillRect(sx+e.w-14,sy+10,6,6);
+  }
 
-  // HUD values already updated in DOM
+  // player (blink when invulnerable)
+  const px = player.x - camera.x, py = player.y - camera.y;
+  ctx.save();
+  ctx.globalAlpha = player.invul > 0 ? (0.4 + 0.6 * Math.sin(now()*20)) : 1;
+  ctx.fillStyle = '#4fa3ff'; roundRect(ctx, px, py, player.w, player.h, 8, true, false);
+  ctx.restore();
 }
 
-/* ---- helpers ---- */
+/* ---------- helpers / UI ---------- */
+function updateHUD(){ scoreEl.innerText = game.score; livesEl.innerText = game.lives; levelEl.innerText = (currentLevel+1) + " / " + LEVELS.length; }
+function showMessage(t){ centerMsg.style.display = 'block'; centerMsg.innerText = t; }
+function hideMessage(){ centerMsg.style.display = 'none'; }
+function showTemp(t){ const prev = document.title; document.title = t; setTimeout(()=>document.title = prev, 900); }
+
+/* ---------- flow control ---------- */
+function respawnPlayer(){
+  // simple respawn at top-left of level or nearest player start
+  player.x = Math.max(8, player.x - 40); player.y = 8 + CONFIG.tileSize; player.vx = player.vy = 0; player.invul = 1.2;
+}
+
+function restartGame(){
+  game.score = 0; game.lives = CONFIG.startLives; loadLevel(0); game.playing = true; game.paused = false; updateHUD(); hideMessage();
+}
+
+function togglePause(){ game.paused = !game.paused; showTemp(game.paused ? "Paused" : "Resumed"); }
+
+/* ---------- game loop ---------- */
+function step(){
+  const t = now();
+  let dt = t - lastTime; if(dt > 0.04) dt = 0.04; lastTime = t;
+  update(dt); draw();
+  if(game.playing) requestAnimationFrame(step);
+}
+
+/* ---------- roundRect utility ---------- */
 function roundRect(ctx, x, y, w, h, r, fill, stroke){
   if(typeof r === 'number') r = {tl:r,tr:r,br:r,bl:r};
   ctx.beginPath();
@@ -348,60 +663,36 @@ function roundRect(ctx, x, y, w, h, r, fill, stroke){
   if(stroke){ ctx.strokeStyle = stroke; ctx.stroke(); }
 }
 
-/* ---- game control ---- */
-function resetLevel(){
-  // rebuild level and player position
-  tiles = LEVEL.map(r => r.split(''));
-  build();
-  score = 0; scoreEl.innerText = score;
-  camera.x = camera.y = 0;
-}
-function restart(){
-  resetLevel();
-  paused = false;
-}
-function togglePause(){
-  paused = !paused;
-  showTemp(paused ? "Paused" : "Resumed");
-}
-
-/* small temporary message */
-function showTemp(t){
-  const prev = document.title;
-  document.title = t;
-  setTimeout(()=> document.title = prev, 800);
-}
-
-/* ---- main loop ---- */
-let last = now();
-function loop(){
-  const t = now();
-  let dt = t - last; if(dt > 0.04) dt = 0.04;
-  last = t;
-  update(dt);
-  draw();
-  requestAnimationFrame(loop);
-}
-
-/* init */
+/* ---------- init ---------- */
 pauseBtn.onclick = togglePause;
-restartBtn.onclick = restart;
+restartBtn.onclick = restartGame;
 
-/* show touch on small screens */
-if(window.innerWidth <= 780) {
-  touchWrap.style.display = 'flex';
-  touchWrap.setAttribute('aria-hidden','false');
+function bindTouchUI(){
+  function attach(el, onDown, onUp){
+    if(!el) return;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); onDown(); }, {passive:false});
+    document.addEventListener('pointerup', e => onUp(), {passive:true});
+    el.addEventListener('touchstart', e => { e.preventDefault(); onDown(); }, {passive:false});
+    document.addEventListener('touchend', e => onUp(), {passive:true});
+    el.addEventListener('mousedown', e => { e.preventDefault(); onDown(); });
+    document.addEventListener('mouseup', e => onUp());
+  }
+  attach(leftBtn, ()=> touchState.left=true, ()=> touchState.left=false);
+  attach(rightBtn, ()=> touchState.right=true, ()=> touchState.right=false);
+  attach(jumpBtn, ()=> { touchState.jump=true; setTimeout(()=> touchState.jump=false, 150); }, ()=> touchState.jump=false);
 }
+bindTouchUI();
 
-resetLevel();
-last = now();
-loop();
+/* show touch UI on small screens */
+if(window.innerWidth <= 780){ touchWrap.style.display = 'flex'; touchWrap.setAttribute('aria-hidden','false'); }
+
+/* start */
+loadLevel(0);
+lastTime = now();
+step();
+updateHUD();
+console.log("25-level platformer loaded. Controls: arrows/WASD, space/K to jump, mobile touch buttons available.");
 
 </script>
 </body>
 </html>
-
-
-
-
-
